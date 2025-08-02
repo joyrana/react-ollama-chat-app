@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "NotionalManager": {
+      "command": "/opt/anaconda3/bin/uv",
+      "args": [
+        "run",
+        "--with",
+        "mcp[cli]",
+        "mcp",
+        "run",
+        "/Users/joyrana/equiton-sample/my-first-mcp-server/main.py"
+      ]
+    }
+  }
+}
