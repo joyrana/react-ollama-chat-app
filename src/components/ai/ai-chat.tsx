@@ -3,6 +3,7 @@ import React, { useState, FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import axios from "axios";
 import { MessageSquare, Bot } from "lucide-react";
+import { buildContext, checkInput, checkReply, LIMITS } from "../../lib/guardrails";
 
 
 const OLLAMA_URL = "http://localhost:11434/api/chat";
@@ -23,17 +24,23 @@ interface MutationVariables {
 }
 
 async function fetchOllamaMessage({ updatedMessages }: MutationVariables): Promise<string> {
-  const response = await axios.post<OllamaResponse>(OLLAMA_URL, {
-    model: "llama3.2",
-    messages: updatedMessages,
-    stream: false,
-  });
-  return response.data.message.content;
+  const response = await axios.post<OllamaResponse>(
+    OLLAMA_URL,
+    {
+      model: "llama3.2",
+      messages: buildContext(updatedMessages),
+      stream: false,
+      options: { temperature: 0.2 },
+    },
+    { timeout: LIMITS.requestTimeoutMs },
+  );
+  return checkReply(response.data?.message?.content);
 }
 
 export default function OllamaChatTanstack() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
 
   const {
     mutate: sendMessage,
@@ -43,8 +50,12 @@ export default function OllamaChatTanstack() {
     onSuccess: (aiReply, { updatedMessages }) => {
       setMessages([...updatedMessages, { role: "assistant", content: aiReply }]);
     },
-    onError: () => {
-      alert("Error communicating with Ollama.");
+    onError: (err) => {
+      setNotice(
+        axios.isAxiosError(err) && err.code === "ECONNABORTED"
+          ? "Ollama took too long to answer. Please try again."
+          : "Error communicating with Ollama.",
+      );
     },
     onSettled: () => {
       setInput("");
@@ -55,8 +66,13 @@ export default function OllamaChatTanstack() {
 
   const handleSend = (e: FormEvent) => {
     e.preventDefault();
-    if (!input.trim()) return;
-    const updatedMessages: Message[] = [...messages, { role: "user" as const, content: input }];
+    const check = checkInput(input);
+    if (!check.ok) {
+      setNotice(check.reason);
+      return;
+    }
+    setNotice(null);
+    const updatedMessages: Message[] = [...messages, { role: "user" as const, content: check.text }];
     setMessages(updatedMessages);
     sendMessage({ updatedMessages });
   };
@@ -114,10 +130,17 @@ export default function OllamaChatTanstack() {
         )}
       </div>
 
+      {notice && (
+        <div role="alert" style={{ color: "#b00020", fontSize: 13, marginBottom: 8 }}>
+          {notice}
+        </div>
+      )}
+
       <form onSubmit={handleSend} style={{ display: "flex" }}>
         <input
           value={input}
           onChange={(e) => setInput(e.currentTarget.value)}
+          maxLength={LIMITS.maxInputChars}
           placeholder="Type your message…"
           style={{
             flex: 1,

@@ -2,7 +2,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build"
+    "build": "vite build",
+    "test": "vitest run",
+    "evals": "node --experimental-strip-types evals/run-evals.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.84.1",
@@ -19,6 +21,7 @@
     "@types/react-dom": "^19.1.7",
     "@vitejs/plugin-react": "^4.7.0",
     "typescript": "^5.8.3",
-    "vite-tsconfig-paths": "^5.1.4"
+    "vite-tsconfig-paths": "^5.1.4",
+    "vitest": "^3.2.7"
   }
 }
