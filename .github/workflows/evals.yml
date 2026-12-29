@@ -13,3 +13,9 @@ jobs:
       - run: npm test
       # No Ollama in CI, so this runs the guardrail-only cases.
       - run: npm run evals
+      - run: npm run build
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t ollama-chat:ci .

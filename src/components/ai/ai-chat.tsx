@@ -1,40 +1,26 @@
 // src/OllamaChatTanstack.tsx
 import React, { useState, FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
-import axios from "axios";
 import { MessageSquare, Bot } from "lucide-react";
-import { buildContext, checkInput, checkReply, LIMITS } from "../../lib/guardrails";
-
-
-const OLLAMA_URL = "http://localhost:11434/api/chat";
+import { checkInput, LIMITS } from "../../lib/guardrails";
+import { sendChat } from "../../lib/chat-fn";
 
 interface Message {
   role: "user" | "assistant";
   content: string;
 }
 
-interface OllamaResponse {
-  message: {
-    content: string;
-  };
-}
-
 interface MutationVariables {
   updatedMessages: Message[];
 }
 
-async function fetchOllamaMessage({ updatedMessages }: MutationVariables): Promise<string> {
-  const response = await axios.post<OllamaResponse>(
-    OLLAMA_URL,
-    {
-      model: "llama3.2",
-      messages: buildContext(updatedMessages),
-      stream: false,
-      options: { temperature: 0.2 },
-    },
-    { timeout: LIMITS.requestTimeoutMs },
-  );
-  return checkReply(response.data?.message?.content);
+class ChatError extends Error {}
+
+// The server function applies the guardrails again and talks to Ollama; the browser never does.
+async function fetchReply({ updatedMessages }: MutationVariables): Promise<string> {
+  const result = await sendChat({ data: { messages: updatedMessages } });
+  if (!result.ok) throw new ChatError(result.error);
+  return result.reply;
 }
 
 export default function OllamaChatTanstack() {
@@ -46,16 +32,12 @@ export default function OllamaChatTanstack() {
     mutate: sendMessage,
     status,
   } = useMutation<string, unknown, MutationVariables>({
-    mutationFn: fetchOllamaMessage,
+    mutationFn: fetchReply,
     onSuccess: (aiReply, { updatedMessages }) => {
       setMessages([...updatedMessages, { role: "assistant", content: aiReply }]);
     },
     onError: (err) => {
-      setNotice(
-        axios.isAxiosError(err) && err.code === "ECONNABORTED"
-          ? "Ollama took too long to answer. Please try again."
-          : "Error communicating with Ollama.",
-      );
+      setNotice(err instanceof ChatError ? err.message : "Couldn't reach the chat server. Please try again.");
     },
     onSettled: () => {
       setInput("");
